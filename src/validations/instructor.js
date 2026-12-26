@@ -134,6 +134,22 @@ export const listQuestionsQuerySchema = z.object({
   topic: z.string().trim().max(120).optional().default(""),
   difficulty: z.enum(["all", "easy", "medium", "hard"]).optional().default("all"),
   status: z.enum(["all", "active", "archived"]).optional().default("all"),
+  reviewStatus: z
+    .enum([
+      "all",
+      "ai_generated",
+      "pending_review",
+      "approved",
+      "approved_or_published",
+      "rejected",
+      "published",
+    ])
+    .optional()
+    .default("all"),
+  sourceType: z
+    .enum(["all", "manual", "ai_topic", "ai_material"])
+    .optional()
+    .default("all"),
   search: z.string().trim().max(100).optional().default(""),
   ...paginationSchema,
 });

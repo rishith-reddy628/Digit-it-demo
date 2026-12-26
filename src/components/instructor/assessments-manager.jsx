@@ -259,7 +259,7 @@ export function AssessmentsManager() {
       setDetail(json.data);
 
       const qRes = await fetch(
-        `/api/instructor/questions?courseId=${json.data.course_id}&status=active&pageSize=100`,
+        `/api/instructor/questions?courseId=${json.data.course_id}&status=active&reviewStatus=approved_or_published&pageSize=100`,
         { cache: "no-store" }
       );
       const qJson = await qRes.json();
@@ -798,7 +798,7 @@ export function AssessmentsManager() {
                 className="rounded-lg border border-slate-200 bg-slate-50/70 p-4"
               >
                 <p className="mb-3 text-xs font-semibold text-slate-700">
-                  Attach question from {detail.course?.course_code} bank
+                  Attach approved, active question from {detail.course?.course_code} bank
                 </p>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
                   <div className="sm:col-span-6">
@@ -809,8 +809,8 @@ export function AssessmentsManager() {
                     >
                       <option value="">
                         {availableQuestions.length === 0
-                          ? "No available active questions"
-                          : "Select a question..."}
+                          ? "No approved active questions available"
+                          : "Select an approved question..."}
                       </option>
                       {availableQuestions.map((q) => (
                         <option key={q.id} value={q.id}>

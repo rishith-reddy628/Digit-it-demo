@@ -19,6 +19,8 @@ export async function GET(request) {
       topic: searchParams.get("topic") || "",
       difficulty: searchParams.get("difficulty") || "all",
       status: searchParams.get("status") || "all",
+      reviewStatus: searchParams.get("reviewStatus") || "all",
+      sourceType: searchParams.get("sourceType") || "all",
       search: searchParams.get("search") || "",
       page: searchParams.get("page") || 1,
       pageSize: searchParams.get("pageSize") || 10,

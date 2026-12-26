@@ -1,21 +1,37 @@
+import { generateAiStudyGuidance } from "@/services/analytics-service";
+
 /**
- * Deterministic Database-Driven Learning Recommendation Engine (Phase 3).
+ * Hybrid Weak-Topic Recommendation Engine (Phase 4).
  *
- * Extension point for Phase 4 AI Integration:
- * Replace or augment `buildRecommendations()` with an AI recommendation provider
- * while keeping the same return contract.
+ * 1. Always computes exact deterministic topic percentages & categories first:
+ *      80–100%: strong
+ *      60–79%:  good
+ *      50–59%:  needs_improvement
+ *      < 50%:   weak  -> ALWAYS produces a personalized recommendation
+ * 2. Matches uploaded materials ONLY from the student's actively enrolled courses.
+ * 3. Persists recommendations in public.student_recommendations (preserving completion status).
+ * 4. Optionally enriches guidance via local Ollama when `withAi: true` (never fabricates marks
+ *    and gracefully degrades if Ollama is offline).
  */
 
 export const WEAK_TOPIC_THRESHOLD = 50;
-export const STRONG_TOPIC_THRESHOLD = 75;
+export const GOOD_TOPIC_THRESHOLD = 60;
+export const STRONG_TOPIC_THRESHOLD = 80;
+
+export function categorizeScore(percentage) {
+  const score = Number(percentage || 0);
+  if (score >= STRONG_TOPIC_THRESHOLD) return { key: "strong", label: "Strong" };
+  if (score >= GOOD_TOPIC_THRESHOLD) return { key: "good", label: "Good" };
+  if (score >= WEAK_TOPIC_THRESHOLD) {
+    return { key: "needs_improvement", label: "Needs Improvement" };
+  }
+  return { key: "weak", label: "Weak" };
+}
 
 function normalizeTopic(value) {
   return (value || "").trim().toLowerCase();
 }
 
-/**
- * Aggregates normalized topic-wise performance strictly from finalized attempt rows.
- */
 export function aggregateTopicPerformance(topicResultRows = []) {
   const map = new Map();
 
@@ -48,19 +64,22 @@ export function aggregateTopicPerformance(topicResultRows = []) {
   }
 
   return Array.from(map.values())
-    .map((item) => ({
-      ...item,
-      percentage:
+    .map((item) => {
+      const percentage =
         item.totalMarks > 0
           ? Number(((item.obtainedMarks / item.totalMarks) * 100).toFixed(2))
-          : 0,
-    }))
+          : 0;
+      const cat = categorizeScore(percentage);
+      return {
+        ...item,
+        percentage,
+        category: cat.key,
+        categoryLabel: cat.label,
+      };
+    })
     .sort((a, b) => a.percentage - b.percentage);
 }
 
-/**
- * Finds enrolled-course learning materials relevant to a topic string.
- */
 function matchMaterialsForTopic(topic, courseId, materials) {
   const target = normalizeTopic(topic);
   if (!target) return [];
@@ -78,11 +97,12 @@ function matchMaterialsForTopic(topic, courseId, materials) {
   });
 }
 
-/**
- * Generates personalized recommendations strictly for topics scoring below 50%.
- */
-export async function getStudentRecommendations(supabase, studentId) {
-  const [topicRes, enrollRes] = await Promise.all([
+export async function getStudentRecommendations(
+  supabase,
+  studentId,
+  { withAi = false } = {}
+) {
+  const [topicRes, enrollRes, persistedRes] = await Promise.all([
     supabase
       .from("attempt_topic_results")
       .select(
@@ -94,10 +114,19 @@ export async function getStudentRecommendations(supabase, studentId) {
       .select("course_id, course:courses(id, status)")
       .eq("student_id", studentId)
       .eq("status", "active"),
+    supabase
+      .from("student_recommendations")
+      .select("*")
+      .eq("student_id", studentId),
   ]);
 
   if (topicRes.error) throw topicRes.error;
   if (enrollRes.error) throw enrollRes.error;
+
+  const persistedMap = new Map();
+  for (const row of persistedRes.data || []) {
+    persistedMap.set(`${row.course_id}::${normalizeTopic(row.topic)}`, row);
+  }
 
   const activeCourseIds = (enrollRes.data || [])
     .filter((e) => e.course?.status === "active")
@@ -118,10 +147,20 @@ export async function getStudentRecommendations(supabase, studentId) {
   }
 
   const topics = aggregateTopicPerformance(topicRes.data || []);
-  const strongTopics = topics.filter((t) => t.percentage >= STRONG_TOPIC_THRESHOLD);
+  const strongTopics = topics.filter((t) => t.category === "strong");
+  const goodTopics = topics.filter((t) => t.category === "good");
+  const needsImprovementTopics = topics.filter(
+    (t) => t.category === "needs_improvement"
+  );
   const weakTopics = topics.filter((t) => t.percentage < WEAK_TOPIC_THRESHOLD);
 
-  const recommendations = weakTopics.map((topic) => {
+  const recommendations = [];
+  let aiUsed = false;
+
+  for (let i = 0; i < weakTopics.length; i += 1) {
+    const topic = weakTopics[i];
+    const key = `${topic.courseId}::${normalizeTopic(topic.topic)}`;
+    const existing = persistedMap.get(key);
     const isEnrolled = activeCourseIds.includes(topic.courseId);
     const matchedMaterials = isEnrolled
       ? matchMaterialsForTopic(topic.topic, topic.courseId, materials)
@@ -129,42 +168,120 @@ export async function getStudentRecommendations(supabase, studentId) {
 
     const reason = `You scored ${topic.percentage}% in "${topic.topic}" (${topic.obtainedMarks}/${topic.totalMarks} marks), which is below the ${WEAK_TOPIC_THRESHOLD}% mastery threshold.`;
 
-    const suggestions =
+    const priority = topic.percentage < 30 ? "high" : "medium";
+    const revisionSequence =
       matchedMaterials.length > 0
         ? [
-            `Review the recommended course material${matchedMaterials.length > 1 ? "s" : ""} covering "${topic.topic}".`,
-            `Revisit key definitions and worked examples from ${topic.courseCode}.`,
-            "Retry an available assessment attempt after completing revision.",
+            `1. Study "${matchedMaterials[0].title}" (${matchedMaterials[0].topic})`,
+            `2. Summarize core concepts and formulas for "${topic.topic}"`,
+            "3. Review incorrect answers once your instructor releases answer keys",
+            "4. Attempt an available practice quiz or retake",
           ]
         : [
-            `Revise your class notes for "${topic.topic}" in ${topic.courseCode || "this course"}.`,
-            "No matching learning material has been uploaded by your instructor for this topic yet.",
+            `1. Revise foundational concepts for "${topic.topic}" in ${topic.courseCode}`,
+            "2. Check with your instructor for supplementary material",
+            "3. Review incorrect answers once results are released",
           ];
 
-    return {
+    let aiGuidance = existing?.ai_guidance || null;
+    let aiProvider = existing?.ai_provider || "deterministic-rule-engine-v1";
+    let aiModel = existing?.ai_model || null;
+
+    if (withAi && isEnrolled) {
+      const generated = await generateAiStudyGuidance({
+        courseTitle: topic.courseTitle || topic.courseCode,
+        topic: topic.topic,
+        accuracyPercentage: topic.percentage,
+        availableMaterials: matchedMaterials,
+      });
+      if (generated?.text) {
+        aiGuidance = generated.text;
+        aiProvider = generated.provider;
+        aiModel = generated.model;
+        aiUsed = true;
+      }
+    }
+
+    const suggestedActivity =
+      matchedMaterials.length > 0
+        ? `Revise ${matchedMaterials[0].title} and revisit "${topic.topic}" concepts.`
+        : `Review class notes on "${topic.topic}" (no matching file uploaded yet).`;
+
+    let persistedId = existing?.id || null;
+    let status = existing?.status || "pending";
+    let createdAt = existing?.created_at || new Date().toISOString();
+
+    // Persist recommendation strictly for actively enrolled courses (RLS enforced)
+    if (isEnrolled) {
+      const { data: upserted } = await supabase
+        .from("student_recommendations")
+        .upsert(
+          {
+            student_id: studentId,
+            course_id: topic.courseId,
+            topic: topic.topic,
+            accuracy_percentage: topic.percentage,
+            performance_category: topic.category,
+            priority,
+            reason,
+            suggested_activity: suggestedActivity,
+            revision_sequence: revisionSequence,
+            recommended_material_ids: matchedMaterials.map((m) => m.id),
+            ai_guidance: aiGuidance,
+            ai_provider: aiProvider,
+            ai_model: aiModel,
+            status,
+          },
+          { onConflict: "student_id,course_id,topic" }
+        )
+        .select("id, status, created_at")
+        .maybeSingle();
+
+      if (upserted) {
+        persistedId = upserted.id;
+        status = upserted.status;
+        createdAt = upserted.created_at;
+      }
+    }
+
+    recommendations.push({
+      id: persistedId,
       courseId: topic.courseId,
       courseCode: topic.courseCode,
       courseTitle: topic.courseTitle,
       topic: topic.topic,
       percentage: topic.percentage,
+      category: topic.category,
+      categoryLabel: topic.categoryLabel,
+      priority,
+      status,
+      createdAt,
       obtainedMarks: topic.obtainedMarks,
       totalMarks: topic.totalMarks,
       correctCount: topic.correctCount,
       incorrectCount: topic.incorrectCount,
       reason,
-      suggestions,
+      suggestedActivity,
+      suggestions: revisionSequence,
+      aiGuidance,
+      aiProvider,
+      aiModel,
       hasMatchingMaterial: matchedMaterials.length > 0,
       recommendedMaterials: matchedMaterials,
-    };
-  });
+      order: i + 1,
+    });
+  }
 
   return {
     thresholdPercentage: WEAK_TOPIC_THRESHOLD,
     totalTopicsEvaluated: topics.length,
     topics,
     strongTopics,
+    goodTopics,
+    needsImprovementTopics,
     weakTopics,
     recommendations,
-    provider: "deterministic-rule-engine-v1",
+    aiEnhanced: aiUsed,
+    provider: aiUsed ? "ollama+deterministic" : "deterministic-rule-engine-v1",
   };
 }

@@ -475,7 +475,17 @@ export async function deleteMaterial(supabase, instructorId, materialId) {
 export async function listQuestions(
   supabase,
   instructorId,
-  { courseId, topic = "", difficulty = "all", status = "all", search = "", page = 1, pageSize = 10 }
+  {
+    courseId,
+    topic = "",
+    difficulty = "all",
+    status = "all",
+    reviewStatus = "all",
+    sourceType = "all",
+    search = "",
+    page = 1,
+    pageSize = 10,
+  }
 ) {
   const assignedIds = await getAssignedCourseIds(supabase, instructorId);
   if (assignedIds.length === 0) {
@@ -495,7 +505,7 @@ export async function listQuestions(
   let query = supabase
     .from("questions")
     .select(
-      "id, course_id, topic, question_text, option_a, option_b, option_c, option_d, correct_option, explanation, difficulty, status, created_by, created_at, updated_at, course:courses(id, course_code, title)",
+      "id, course_id, topic, subtopic, question_text, option_a, option_b, option_c, option_d, correct_option, explanation, difficulty, status, source_type, review_status, generation_batch_id, source_material_id, approved_by, approved_at, rejection_reason, created_by, created_at, updated_at, course:courses(id, course_code, title), source_material:materials(id, title, file_name)",
       { count: "exact" }
     )
     .in("course_id", courseId ? [courseId] : assignedIds)
@@ -506,6 +516,14 @@ export async function listQuestions(
   if (cleanTopic) query = query.ilike("topic", `%${cleanTopic}%`);
   if (difficulty && difficulty !== "all") query = query.eq("difficulty", difficulty);
   if (status && status !== "all") query = query.eq("status", status);
+  if (reviewStatus && reviewStatus !== "all") {
+    if (reviewStatus === "approved_or_published") {
+      query = query.in("review_status", ["approved", "published"]);
+    } else {
+      query = query.eq("review_status", reviewStatus);
+    }
+  }
+  if (sourceType && sourceType !== "all") query = query.eq("source_type", sourceType);
 
   const cleanSearch = sanitizeSearchQuery(search);
   if (cleanSearch) {
@@ -877,7 +895,7 @@ export async function addAssessmentQuestion(
 
   const { data: question, error: qErr } = await supabase
     .from("questions")
-    .select("id, course_id, status")
+    .select("id, course_id, status, review_status")
     .eq("id", questionId)
     .maybeSingle();
 
@@ -891,6 +909,15 @@ export async function addAssessmentQuestion(
   }
   if (question.status !== "active") {
     throw new AppError("Only active questions can be attached.", 400);
+  }
+  if (
+    question.review_status !== "approved" &&
+    question.review_status !== "published"
+  ) {
+    throw new AppError(
+      "Only approved questions can be added to an assessment. Approve AI-generated questions first.",
+      400
+    );
   }
 
   let nextOrder = questionOrder;

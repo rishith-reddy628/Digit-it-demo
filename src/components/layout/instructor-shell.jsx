@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  BarChart3,
   BookOpen,
   FileCheck2,
   FolderOpen,
@@ -12,6 +13,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Sparkles,
   UserCircle,
   X,
 } from "lucide-react";
@@ -24,8 +26,10 @@ const ICON_MAP = {
   BookOpen,
   FolderOpen,
   HelpCircle,
+  Sparkles,
   FileCheck2,
   GraduationCap,
+  BarChart3,
   UserCircle,
 };
 

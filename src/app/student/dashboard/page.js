@@ -359,11 +359,13 @@ export default async function StudentDashboardPage() {
                       </div>
                       <Badge
                         tone={
-                          topic.percentage >= 75
+                          topic.percentage >= 80
                             ? "emerald"
-                            : topic.percentage < 50
-                              ? "rose"
-                              : "amber"
+                            : topic.percentage >= 60
+                              ? "indigo"
+                              : topic.percentage < 50
+                                ? "rose"
+                                : "amber"
                         }
                       >
                         {topic.percentage}%
@@ -372,11 +374,13 @@ export default async function StudentDashboardPage() {
                     <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
                       <div
                         className={
-                          topic.percentage >= 75
+                          topic.percentage >= 80
                             ? "h-full rounded-full bg-emerald-500"
-                            : topic.percentage < 50
-                              ? "h-full rounded-full bg-rose-500"
-                              : "h-full rounded-full bg-amber-500"
+                            : topic.percentage >= 60
+                              ? "h-full rounded-full bg-indigo-500"
+                              : topic.percentage < 50
+                                ? "h-full rounded-full bg-rose-500"
+                                : "h-full rounded-full bg-amber-500"
                         }
                         style={{
                           width: `${topic.percentage === 0 ? 0 : Math.max(4, topic.percentage)}%`,

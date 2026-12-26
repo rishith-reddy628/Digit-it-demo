@@ -3,7 +3,7 @@ export const siteConfig = {
   shortName: "EduAnalytics",
   description:
     "A scalable Next.js, Node.js, and Supabase platform for academic administration, course delivery, assessments, and performance analytics.",
-  status: "Phase 3 — Admin, Instructor & Student Modules Active",
+  status: "Phase 4 — Full Platform & AI Intelligence Active",
 };
 
 export const adminNavItems = [
@@ -21,8 +21,10 @@ export const instructorNavItems = [
   { href: "/instructor/courses", label: "My Courses", icon: "BookOpen" },
   { href: "/instructor/materials", label: "Materials", icon: "FolderOpen" },
   { href: "/instructor/questions", label: "Question Bank", icon: "HelpCircle" },
+  { href: "/instructor/ai-questions", label: "AI Generator", icon: "Sparkles" },
   { href: "/instructor/assessments", label: "Assessments", icon: "FileCheck2" },
   { href: "/instructor/students", label: "Students", icon: "GraduationCap" },
+  { href: "/instructor/analytics", label: "Analytics", icon: "BarChart3" },
   { href: "/instructor/profile", label: "Profile", icon: "UserCircle" },
 ];
 

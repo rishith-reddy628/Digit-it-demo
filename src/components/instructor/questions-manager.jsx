@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { HelpCircle, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { HelpCircle, Pencil, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,6 +44,20 @@ const DIFFICULTY_TONES = {
   hard: "rose",
 };
 
+const SOURCE_LABELS = {
+  manual: { label: "Manual", tone: "neutral" },
+  ai_topic: { label: "AI Topic", tone: "indigo" },
+  ai_material: { label: "AI Material", tone: "indigo" },
+};
+
+const REVIEW_LABELS = {
+  ai_generated: { label: "AI Generated", tone: "indigo" },
+  pending_review: { label: "Pending Review", tone: "amber" },
+  approved: { label: "Approved", tone: "emerald" },
+  rejected: { label: "Rejected", tone: "rose" },
+  published: { label: "Published", tone: "emerald" },
+};
+
 export function QuestionsManager() {
   const toast = useToast();
 
@@ -55,6 +70,8 @@ export function QuestionsManager() {
   const [topicFilter, setTopicFilter] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [reviewStatusFilter, setReviewStatusFilter] = useState("all");
+  const [sourceTypeFilter, setSourceTypeFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -101,6 +118,8 @@ export function QuestionsManager() {
       pageSize: "10",
       difficulty: difficultyFilter,
       status: statusFilter,
+      reviewStatus: reviewStatusFilter,
+      sourceType: sourceTypeFilter,
     });
     if (courseFilter) params.set("courseId", courseFilter);
     if (topicFilter.trim()) params.set("topic", topicFilter.trim());
@@ -131,7 +150,7 @@ export function QuestionsManager() {
     return () => {
       active = false;
     };
-  }, [courseFilter, difficultyFilter, page, reloadTick, search, statusFilter, topicFilter]);
+  }, [courseFilter, difficultyFilter, page, reloadTick, reviewStatusFilter, search, sourceTypeFilter, statusFilter, topicFilter]);
 
   function openCreate() {
     setEditingQuestion(null);
@@ -254,53 +273,62 @@ export function QuestionsManager() {
           { label: "Question Bank" },
         ]}
         actions={
-          <Button onClick={openCreate} disabled={courses.length === 0}>
-            <Plus className="h-4 w-4" />
-            <span>Add Question</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/instructor/ai-questions"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>AI Generator</span>
+            </Link>
+            <Button onClick={openCreate} disabled={courses.length === 0}>
+              <Plus className="h-4 w-4" />
+              <span>Add Question</span>
+            </Button>
+          </div>
         }
       />
 
       <Card>
-        <div className="grid grid-cols-1 gap-3 border-b border-slate-100 p-4 md:grid-cols-2 xl:grid-cols-5">
-          <div className="relative xl:col-span-2">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <div className="space-y-3 border-b border-slate-100 p-4">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
+            <div className="relative xl:col-span-2">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                aria-label="Search questions"
+                placeholder="Search question text or topic..."
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+
+            <Select
+              aria-label="Filter by course"
+              value={courseFilter}
+              onChange={(e) => {
+                setCourseFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">All courses</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.course_code}
+                </option>
+              ))}
+            </Select>
+
             <Input
-              aria-label="Search questions"
-              placeholder="Search question text or topic..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              className="pl-9"
+              aria-label="Filter by topic"
+              placeholder="Topic filter..."
+              value={topicFilter}
+              onChange={(e) => {
+                setTopicFilter(e.target.value);
+                setPage(1);
+              }}
             />
-          </div>
 
-          <Select
-            aria-label="Filter by course"
-            value={courseFilter}
-            onChange={(e) => {
-              setCourseFilter(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All courses</option>
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.course_code}
-              </option>
-            ))}
-          </Select>
-
-          <Input
-            aria-label="Filter by topic"
-            placeholder="Topic filter..."
-            value={topicFilter}
-            onChange={(e) => {
-              setTopicFilter(e.target.value);
-              setPage(1);
-            }}
-          />
-
-          <div className="flex gap-2">
             <Select
               aria-label="Filter by difficulty"
               value={difficultyFilter}
@@ -309,11 +337,14 @@ export function QuestionsManager() {
                 setPage(1);
               }}
             >
-              <option value="all">Difficulty</option>
+              <option value="all">All difficulties</option>
               <option value="easy">Easy</option>
               <option value="medium">Medium</option>
               <option value="hard">Hard</option>
             </Select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
             <Select
               aria-label="Filter by status"
               value={statusFilter}
@@ -321,10 +352,41 @@ export function QuestionsManager() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
+              className="w-full sm:w-36"
             >
-              <option value="all">Status</option>
+              <option value="all">All statuses</option>
               <option value="active">Active</option>
               <option value="archived">Archived</option>
+            </Select>
+            <Select
+              aria-label="Filter by review status"
+              value={reviewStatusFilter}
+              onChange={(e) => {
+                setReviewStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-full sm:w-44"
+            >
+              <option value="all">All review states</option>
+              <option value="pending_review">Pending Review</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+              <option value="published">Published</option>
+              <option value="approved_or_published">Approved / Published</option>
+            </Select>
+            <Select
+              aria-label="Filter by source"
+              value={sourceTypeFilter}
+              onChange={(e) => {
+                setSourceTypeFilter(e.target.value);
+                setPage(1);
+              }}
+              className="w-full sm:w-40"
+            >
+              <option value="all">All sources</option>
+              <option value="manual">Manual</option>
+              <option value="ai_topic">AI Topic</option>
+              <option value="ai_material">AI Material</option>
             </Select>
           </div>
         </div>
@@ -360,8 +422,25 @@ export function QuestionsManager() {
                       <span className="text-xs font-medium text-slate-600">
                         {q.topic}
                       </span>
+                      {q.subtopic && (
+                        <span className="text-xs text-slate-400">
+                          / {q.subtopic}
+                        </span>
+                      )}
                       <Badge tone={DIFFICULTY_TONES[q.difficulty] || "neutral"}>
                         {q.difficulty}
+                      </Badge>
+                      <Badge
+                        tone={SOURCE_LABELS[q.source_type]?.tone || "neutral"}
+                      >
+                        {SOURCE_LABELS[q.source_type]?.label || "Manual"}
+                      </Badge>
+                      <Badge
+                        tone={REVIEW_LABELS[q.review_status]?.tone || "neutral"}
+                      >
+                        {REVIEW_LABELS[q.review_status]?.label ||
+                          q.review_status ||
+                          "Approved"}
                       </Badge>
                       <StatusBadge status={q.status} />
                     </div>

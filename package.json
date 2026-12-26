@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test:supabase": "node scripts/test-supabase-connection.mjs",
+    "test:ollama": "node scripts/test-ollama-connection.mjs",
+    "test:phase4": "node scripts/test-phase4.mjs",
     "seed:instructor": "node scripts/seed-demo-instructor.mjs",
     "seed:student": "node scripts/seed-demo-student.mjs"
   },
@@ -16,10 +18,12 @@
     "@supabase/supabase-js": "^2.121.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.96.0",
+    "mammoth": "^1.13.1",
     "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwind-merge": "^3.7.3",
+    "unpdf": "^3.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
