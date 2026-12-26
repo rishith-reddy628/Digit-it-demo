@@ -113,4 +113,5 @@ node scripts/test-phase4.mjs  # Phase 4 automated unit + live Ollama MCQ test
 - Official marks and grading are strictly deterministic in PostgreSQL `SECURITY DEFINER` RPCs; AI never computes or modifies official scores.
 - Pre-existing Supabase notices (`public.connection_test`, `public.rls_auto_enable()`, `auth_leaked_password_protection`) are documented in `docs/PHASE4_AUDIT_REPORT.md`.
 #   D i g i t - I T  
+ #   D i g i t - I T  
  
